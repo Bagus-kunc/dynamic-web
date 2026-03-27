@@ -15,18 +15,14 @@ export const usePageStore = defineStore('page', () => {
 
   async function fetchLayout(path: string) {
     isLoading.value = true
-    // Normalize path (ensure leading slash, remove trailing)
     const normalizedPath = path.startsWith('/') ? path : `/${path}`
-    const finalPath = normalizedPath === '' ? '/' : normalizedPath
-
-    const { data, error } = await supabase
-      .from('page_layouts')
-      .select('*')
-      .eq('path', finalPath)
-      .single()
+    
+    const { data, error } = await supabase.functions.invoke('page-layouts', {
+      body: { action: 'fetch', path: normalizedPath }
+    })
 
     if (error) {
-      console.warn(`No layout found for path ${finalPath}:`, error.message)
+      console.warn(`No layout found for path ${normalizedPath}:`, error.message)
       currentLayout.value = null
     } else {
       currentLayout.value = data as PageLayout
@@ -34,9 +30,22 @@ export const usePageStore = defineStore('page', () => {
     isLoading.value = false
   }
 
+  async function saveLayout(id: string, updates: Partial<PageLayout>) {
+    const { data, error } = await supabase.functions.invoke('page-layouts', {
+      body: { action: 'update', id, updates }
+    })
+
+    if (error) {
+      console.error('Error saving layout:', error)
+    } else if (data) {
+      currentLayout.value = data as PageLayout
+    }
+  }
+
   return {
     currentLayout,
     isLoading,
-    fetchLayout
+    fetchLayout,
+    saveLayout
   }
 })

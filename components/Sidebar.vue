@@ -1,14 +1,31 @@
 <template>
   <aside 
-    class="flex flex-col h-screen bg-gray-900 text-white transition-all duration-300 border-r border-gray-800"
-    :class="[isCollapsed ? 'w-20' : 'w-64']"
+    class="flex flex-col h-screen transition-all duration-700 border-r relative overflow-hidden"
+    :class="[
+      isCollapsed ? 'w-20' : 'w-64',
+      appStore.isEditMode ? 'paper-container' : 'bg-gray-900 border-gray-800 text-white'
+    ]"
+    :style="{
+      backgroundColor: !appStore.isEditMode ? appStore.theme.sidebarBg : '',
+      color: !appStore.isEditMode ? appStore.theme.sidebarText : '',
+      borderColor: !appStore.isEditMode ? 'rgba(0,0,0,0.1)' : ''
+    }"
   >
+    <!-- Paper grain overlay -->
+    <div 
+      v-if="appStore.isEditMode"
+      class="absolute inset-0 pointer-events-none opacity-20 paper-texture"
+    ></div>
+
     <!-- Header -->
     <div class="p-6 flex items-center justify-between">
-      <h1 v-if="!isCollapsed" class="text-xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
-        Dynamic App
+      <h1 v-if="!isCollapsed" class="text-xl font-bold transition-all duration-300"
+          :style="{ color: !appStore.isEditMode ? appStore.theme.sidebarText : '' }"
+          :class="appStore.isEditMode ? 'text-gray-800' : 'bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent'">
+        {{ appStore.isEditMode ? 'Sketchbook' : 'Dynamic App' }}
       </h1>
-      <button @click="isCollapsed = !isCollapsed" class="p-1 hover:bg-gray-800 rounded">
+      <button @click="isCollapsed = !isCollapsed" class="p-1 rounded transition-colors"
+              :class="appStore.isEditMode ? 'hover:bg-gray-200 text-gray-800' : 'hover:bg-gray-800'">
         <component :is="isCollapsed ? 'ChevronRight' : 'ChevronLeft'" class="w-5 h-5" />
       </button>
     </div>
@@ -16,7 +33,8 @@
     <!-- Navigation -->
     <nav class="flex-1 overflow-y-auto px-4 space-y-2">
       <div v-if="menuStore.isLoading" class="flex justify-center py-10">
-        <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+        <div class="animate-spin rounded-full h-8 w-8 border-b-2"
+             :class="appStore.isEditMode ? 'border-gray-800' : 'border-blue-500'"></div>
       </div>
 
       <draggable 
@@ -24,32 +42,44 @@
         v-model="menuItems" 
         item-key="id"
         handle=".drag-handle"
-        :disabled="!menuStore.isEditMode"
+        :disabled="!appStore.isEditMode"
         @change="handleReorder"
         class="space-y-1"
       >
         <template #item="{ element }">
-          <div 
-            class="group relative flex items-center p-3 rounded-lg transition-colors hover:bg-gray-800"
-            :class="{'opacity-50': !element.is_active}"
+          <div
+            class="flex items-center p-3 rounded-2xl transition-all duration-300 group cursor-pointer hover:bg-[var(--hv-bg)] hover:text-[var(--hv-text)]"
+            :class="[
+              { 'justify-center': isCollapsed },
+              isActive(element.path) ? 'shadow-lg scale-105' : 'opacity-70 hover:opacity-100'
+            ]"
+            :style="isActive(element.path) 
+              ? (appStore.isEditMode ? { backgroundColor: 'rgba(0,0,0,0.05)' } : { backgroundColor: element.text_color || appStore.theme.sidebarText, color: element.bg_color || appStore.theme.sidebarBg }) 
+              : { 
+                  '--hv-bg': appStore.isEditMode ? 'rgba(0,0,0,0.05)' : (element.text_color || appStore.theme.sidebarText),
+                  '--hv-text': appStore.isEditMode ? '' : (element.bg_color || appStore.theme.sidebarBg),
+                  'background-color': !appStore.isEditMode ? (element.bg_color || '') : '',
+                  'color': !appStore.isEditMode ? (element.text_color || '') : ''
+                }"
           >
-            <!-- Drag Handle -->
-            <div v-if="menuStore.isEditMode" class="drag-handle cursor-move mr-2 text-gray-500 hover:text-white">
+            <div v-if="appStore.isEditMode" class="drag-handle cursor-move mr-2 text-gray-400 hover:text-gray-800">
               <GripVertical class="w-4 h-4" />
             </div>
 
             <!-- Icon (Lucide or Image) -->
-            <div class="flex-shrink-0 mr-3">
-              <img v-if="element.icon.startsWith('http')" :src="element.icon" class="w-5 h-5 object-contain" />
-              <component v-else :is="element.icon" class="w-5 h-5 text-blue-400" />
+            <div class="flex-shrink-0 mr-3 relative flex items-center group-hover:text-inherit">
+              <img v-if="element.icon?.startsWith('http')" :src="element.icon" class="w-5 h-5 object-contain" />
+              <component v-else :is="element.icon || 'Circle'" class="w-5 h-5 transition-transform duration-300 group-hover:scale-110" 
+                         :class="appStore.isEditMode ? 'text-gray-600' : 'text-inherit'"
+                         :style="{ color: 'inherit' }" />
             </div>
 
             <!-- Label -->
             <div v-if="!isCollapsed" class="flex-1">
               <input 
-                v-if="menuStore.isEditMode"
+                v-if="appStore.isEditMode"
                 v-model="element.label"
-                class="bg-transparent border-b border-gray-700 focus:outline-none focus:border-blue-500 w-full"
+                class="bg-transparent border-b border-gray-300 focus:outline-none focus:border-gray-800 w-full text-gray-800"
                 @blur="updateMenu(element)"
               />
               <NuxtLink v-else :to="element.path" class="block truncate">
@@ -58,8 +88,10 @@
             </div>
 
             <!-- Edit Actions -->
-            <div v-if="menuStore.isEditMode && !isCollapsed" class="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button @click="deleteMenu(element.id)" class="p-1 text-red-400 hover:bg-red-400/20 rounded">
+            <div v-if="appStore.isEditMode && !isCollapsed" class="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <input type="color" v-model="element.bg_color" @change="updateMenu(element)" class="w-4 h-4 rounded-full border-none p-0 cursor-pointer bg-transparent" title="Bg Color" />
+              <input type="color" v-model="element.text_color" @change="updateMenu(element)" class="w-4 h-4 rounded-full border-none p-0 cursor-pointer bg-transparent" title="Text Color" />
+              <button @click="deleteMenu(element.id)" class="p-1 text-red-400 hover:bg-red-400/20 rounded-lg">
                 <Trash2 class="w-4 h-4" />
               </button>
             </div>
@@ -68,26 +100,100 @@
       </draggable>
 
       <!-- Add New (Only in Edit Mode) -->
-      <div v-if="menuStore.isEditMode && !isCollapsed" class="mt-4 pt-4 border-t border-gray-800 text-center">
+      <div v-if="appStore.isEditMode && !isCollapsed" class="mt-4 pt-4 border-t border-gray-200 text-center">
         <button 
           @click="showAddForm = true"
-          class="w-full py-2 px-4 bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center justify-center space-x-2 transition-colors"
+          class="w-full py-2 px-4 bg-gray-800 text-white hover:bg-black rounded-xl flex items-center justify-center space-x-2 transition-all shadow-md"
         >
           <Plus class="w-4 h-4" />
           <span>Tambah Menu</span>
         </button>
       </div>
+      <!-- Theme Customization (Only in Edit Mode) -->
+      <div v-if="appStore.isEditMode && !isCollapsed" class="mt-8 px-2 space-y-4">
+        <div class="text-[10px] font-bold uppercase tracking-[0.2em] opacity-40 mb-2">Theme Settings</div>
+        
+        <div class="grid grid-cols-2 gap-3 pb-6 border-b border-black/5">
+          <div class="space-y-1">
+            <label class="text-[9px] font-semibold opacity-60">Sidebar Bg</label>
+            <div class="flex items-center space-x-2">
+              <input type="color" v-model="appStore.theme.sidebarBg" @change="appStore.saveTheme()" class="w-6 h-6 rounded cursor-pointer border-none bg-transparent" />
+              <span class="text-[8px] font-mono opacity-40 uppercase">{{ appStore.theme.sidebarBg }}</span>
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="text-[9px] font-semibold opacity-60">Sidebar Text</label>
+            <div class="flex items-center space-x-2">
+              <input type="color" v-model="appStore.theme.sidebarText" @change="appStore.saveTheme()" class="w-6 h-6 rounded cursor-pointer border-none bg-transparent" />
+              <span class="text-[8px] font-mono opacity-40 uppercase">{{ appStore.theme.sidebarText }}</span>
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="text-[9px] font-semibold opacity-60">Canvas Bg</label>
+            <div class="flex items-center space-x-2">
+              <input type="color" v-model="appStore.theme.canvasBg" @change="appStore.saveTheme()" class="w-6 h-6 rounded cursor-pointer border-none bg-transparent" />
+              <span class="text-[8px] font-mono opacity-40 uppercase">{{ appStore.theme.canvasBg }}</span>
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="text-[9px] font-semibold opacity-60">Canvas Text</label>
+            <div class="flex items-center space-x-2">
+              <input type="color" v-model="appStore.theme.canvasText" @change="appStore.saveTheme()" class="w-6 h-6 rounded cursor-pointer border-none bg-transparent" />
+              <span class="text-[8px] font-mono opacity-40 uppercase">{{ appStore.theme.canvasText }}</span>
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="text-[9px] font-semibold opacity-60">Ink / Stroke</label>
+            <div class="flex items-center space-x-2">
+              <input type="color" v-model="appStore.theme.strokeColor" @change="appStore.saveTheme()" class="w-6 h-6 rounded cursor-pointer border-none bg-transparent" />
+              <span class="text-[8px] font-mono opacity-40 uppercase">{{ appStore.theme.strokeColor }}</span>
+            </div>
+          </div>
+          <div class="space-y-1 col-span-2 mt-2 pt-2 border-t border-gray-200">
+            <label class="text-[9px] font-bold uppercase tracking-tight opacity-40">Current Page Layout</label>
+            <div v-if="pageStore.currentLayout" class="grid grid-cols-2 gap-2 mt-1">
+              <div class="space-y-1">
+                <label class="text-[8px] opacity-60">Page Bg</label>
+                <input type="color" v-model="pageStore.currentLayout.bg_color" @change="pageStore.saveLayout(pageStore.currentLayout.id, { bg_color: pageStore.currentLayout.bg_color })" class="w-full h-6 rounded border-none bg-transparent p-0" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-[8px] opacity-60">Page Text</label>
+                <input type="color" v-model="pageStore.currentLayout.text_color" @change="pageStore.saveLayout(pageStore.currentLayout.id, { text_color: pageStore.currentLayout.text_color })" class="w-full h-6 rounded border-none bg-transparent p-0" />
+              </div>
+            </div>
+            <div v-else class="text-[8px] opacity-40 italic mt-1">No custom layout for this path.</div>
+          </div>
+        </div>
+      </div>
     </nav>
 
     <!-- Footer / Admin Toggle -->
-    <div class="p-4 border-t border-gray-800">
+    <div class="p-4 border-t" :class="appStore.isEditMode ? 'border-gray-200' : 'border-gray-800'">
+      <div v-if="appStore.isEditMode" class="flex items-center space-x-2">
+        <button 
+          @click="appStore.cancelEdit"
+          class="flex-1 py-3 px-2 rounded-xl flex items-center justify-center space-x-1 transition-all text-xs font-bold text-red-500 bg-red-50/50 hover:bg-red-50 border border-red-200/50 active:scale-95"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+          <span v-if="!isCollapsed">Cancel</span>
+        </button>
+        
+        <button 
+          @click="appStore.finishEdit"
+          class="flex-[2] py-3 px-4 rounded-xl flex items-center justify-center space-x-2 transition-all duration-300 font-bold bg-green-600/10 text-green-700 border border-green-600/30 hover:bg-green-600/20 active:scale-95"
+        >
+          <component is="Check" class="w-4 h-4" />
+          <span v-if="!isCollapsed">Finish</span>
+        </button>
+      </div>
+
       <button 
-        @click="menuStore.isEditMode = !menuStore.isEditMode"
-        class="w-full py-2 px-4 rounded-lg flex items-center justify-center space-x-2 transition-all"
-        :class="menuStore.isEditMode ? 'bg-green-600/20 text-green-400 border border-green-600/50' : 'bg-gray-800 hover:bg-gray-700'"
+        v-else
+        @click="appStore.startEdit"
+        class="w-full py-3 px-4 rounded-2xl flex items-center justify-center space-x-3 transition-all duration-500 font-bold bg-gray-800 hover:bg-gray-700 text-white active:scale-95"
       >
-        <component :is="menuStore.isEditMode ? 'Check' : 'Lock'" class="w-4 h-4" />
-        <span v-if="!isCollapsed">{{ menuStore.isEditMode ? 'Save Layout' : 'Edit Layout' }}</span>
+        <component is="Lock" class="w-4 h-4" />
+        <span v-if="!isCollapsed">Customize App</span>
       </button>
     </div>
 
@@ -152,10 +258,16 @@ import {
   Activity,
   Box,
   Circle,
-  Upload
+  Upload,
+  Palette
 } from 'lucide-vue-next'
 
+const pageStore = usePageStore()
+
 const menuStore = useMenuStore()
+const appStore = useAppStore()
+const route = useRoute()
+const isActive = (path) => route.path === path
 const isCollapsed = ref(false)
 const showAddForm = ref(false)
 const newMenu = ref({ label: '', path: '', icon: 'Circle' })
@@ -168,6 +280,7 @@ const menuItems = computed({
 
 onMounted(() => {
   menuStore.fetchMenus()
+  appStore.fetchTheme()
   const cleanUp = menuStore.subscribeToChanges()
   onUnmounted(cleanUp)
 })
@@ -195,7 +308,11 @@ const addNewMenu = async () => {
 }
 
 const updateMenu = (element) => {
-  menuStore.updateMenu(element.id, { label: element.label })
+  menuStore.updateMenu(element.id, { 
+    label: element.label,
+    bg_color: element.bg_color,
+    text_color: element.text_color
+  })
 }
 
 const deleteMenu = (id) => {
